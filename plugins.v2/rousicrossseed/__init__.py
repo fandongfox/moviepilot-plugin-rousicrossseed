@@ -19,6 +19,7 @@ import time
 from urllib.parse import urlencode
 from datetime import datetime
 from html import escape
+import threading
 from threading import Event, Lock
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -2415,11 +2416,27 @@ class RousiCrossSeed(_PluginBase):
             {"component": "div", "props": {"class": "rcs-root"}, "content": body},
         ]
 
+    def api_run(self) -> Dict[str, Any]:
+        """插件页「立即辅种一轮」按钮：后台触发一轮，立即返回标准响应信封。
+
+        MP 前端校验所有按钮 API 的响应必须是 {success, message, data} 三键信封，
+        直接暴露返回 None 的 auto_seed 会被判成「服务器返回了无效响应」。
+        """
+        if not self._api_key:
+            return {"success": False, "message": "请先配置 Rousi Pro API Key", "data": None}
+        threading.Thread(target=self._run_once, daemon=True).start()
+        return {"success": True, "message": "已触发一轮辅种，稍后刷新可见本轮明细", "data": None}
+
+    def api_test(self) -> Dict[str, Any]:
+        """插件页「重新检测」按钮：跑一次连通性检测，返回标准响应信封。"""
+        report = self.run_tests()
+        return {"success": True, "message": "连通性检测已完成", "data": report}
+
     def get_api(self) -> List[Dict[str, Any]]:
         return [
             {
                 "path": "/run",
-                "endpoint": self.auto_seed,
+                "endpoint": self.api_run,
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "立即执行一次辅种",
@@ -2427,7 +2444,7 @@ class RousiCrossSeed(_PluginBase):
             },
             {
                 "path": "/test",
-                "endpoint": self.run_tests,
+                "endpoint": self.api_test,
                 "methods": ["GET", "POST"],
                 "auth": "bear",
                 "summary": "检测 Rousi Pro API Key / 下载器连通性",
