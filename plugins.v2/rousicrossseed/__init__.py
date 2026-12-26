@@ -2119,7 +2119,8 @@ class RousiCrossSeed(_PluginBase):
     @staticmethod
     def _api_event(endpoint: str, method: str = "post") -> Dict[str, Any]:
         """插件页按钮事件：宿主前端只识别 click 里的 api / method / params。"""
-        return {"click": {"api": f"plugin/{RousiCrossSeed.__name__}/{endpoint}", "method": method}}
+        return {"click": {"api": f"plugin/{RousiCrossSeed.__name__}/{endpoint}",
+                          "method": method, "params": {}}}
 
     def _page_onboarding(self) -> List[dict]:
         """没拿到 API Key 时的引导页：同样是 Rousi Pro 风格，而不是两行裸文字。"""
@@ -2420,6 +2421,7 @@ class RousiCrossSeed(_PluginBase):
                 "path": "/run",
                 "endpoint": self.auto_seed,
                 "methods": ["POST"],
+                "auth": "bear",
                 "summary": "立即执行一次辅种",
                 "description": "手动触发一次辅种任务（仍然遵守每小时上限）",
             },
@@ -2427,6 +2429,7 @@ class RousiCrossSeed(_PluginBase):
                 "path": "/test",
                 "endpoint": self.run_tests,
                 "methods": ["GET", "POST"],
+                "auth": "bear",
                 "summary": "检测 Rousi Pro API Key / 下载器连通性",
                 "description": "返回 Rousi Pro API Key 与每个 MP 下载器的连接结果；结果也会显示在插件页",
             },
