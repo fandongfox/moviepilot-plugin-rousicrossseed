@@ -1,7 +1,7 @@
 # Rousi Pro 辅种
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![MoviePilot](https://img.shields.io/badge/MoviePilot-v2-blue.svg)](https://github.com/jxxghp/MoviePilot)
+[![MoviePilot](https://img.shields.io/badge/MoviePilot-v2%20%7C%20v3-blue.svg)](https://github.com/jxxghp/MoviePilot)
 
 为 [Rousi Pro](https://rousi.pro) 打造的 MoviePilot 辅种插件。把下载器里**已经完成**的种子，按文件内容哈希（`info_hash`）与站方资源比对，命中就自动补进 Rousi Pro 的种子一起做种——文件不重下，只多一份上传。
 
@@ -12,6 +12,10 @@
 - **零重复下载**：命中后直接校验做种，磁盘文件原地复用
 - **Key 不落盘明文**：只走 `Authorization: Bearer` 请求头，不拼进下载链接或日志
 - **界面自有风格**：深色信号台设计，运行页与配置页分开，状态一眼可读
+
+## 版本兼容
+
+同时支持 **MoviePilot v2 与 v3**：插件清单遵循 v2 规范（`package.v2.json` + `plugins.v2/`），v2/v3 均可从插件市场直接安装；多下载器枚举优先调用 v3 的 `DownloaderHelper`，老版本自动降级到默认 qB/TR 实例。已在 MoviePilot v3.3.10 + qB 5.3.2 + Transmission 4.1.5 环境实测跑通。
 
 ## 工作流程
 
