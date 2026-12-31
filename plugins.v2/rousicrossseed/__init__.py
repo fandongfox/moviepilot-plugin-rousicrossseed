@@ -446,7 +446,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_icon = "https://rousi.pro/favicon.ico"
     plugin_version = "1.0.0"
     plugin_author = "fandongfox"
-    author_url = "https://github.com/fandongfox/moviepilot-plugin-rousicrossseed"
+    author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
     plugin_order = 21
     auth_level = 1

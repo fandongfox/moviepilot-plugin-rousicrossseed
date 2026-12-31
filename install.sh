@@ -7,7 +7,7 @@
 #   curl -fsSL <raw>/install.sh | bash
 set -euo pipefail
 
-REPO_RAW="https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousicrossseed/main"
+REPO_RAW="https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousi/main"
 PID="rousicrossseed"
 DEST="/app/app/plugins/${PID}"
 

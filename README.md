@@ -37,7 +37,7 @@
 MoviePilot → 设置 → 插件市场 → **添加仓库**，填入本仓库地址：
 
 ```
-https://github.com/fandongfox/moviepilot-plugin-rousicrossseed
+https://github.com/fandongfox/moviepilot-plugin-rousi
 ```
 
 刷新后找到「Rousi Pro 辅种」，安装并启用。
@@ -47,9 +47,9 @@ https://github.com/fandongfox/moviepilot-plugin-rousicrossseed
 在跑 MoviePilot 的宿主机上执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousicrossseed/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousi/main/install.sh | bash
 # 卸载
-curl -fsSL https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousicrossseed/main/install.sh | bash -s uninstall
+curl -fsSL https://raw.githubusercontent.com/fandongfox/moviepilot-plugin-rousi/main/install.sh | bash -s uninstall
 ```
 
 容器重建后需重跑一次；想跟随版本更新请用方式一。

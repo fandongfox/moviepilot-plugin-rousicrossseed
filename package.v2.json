@@ -11,6 +11,6 @@
     "history": {
       "v1.0.0": "Rousi Pro 专属辅种插件正式版。按 info_hash 直连站方开放 API 反查当前种子并回填下载器；鉴权走 Authorization: Bearer pgk_...，连通检测走 GET /api/v1/profile，取种走详情短时 download_url。配置极简：自动识别 MP 站点管理里的 Rousi Pro 站或使用手填 API Key，下载器从 MP 已配置实例多选。界面为专属深色信号台风格：品牌头图 + 指标轨 + 辅种链路图 + 连通性巡检 + 本轮明细时间线；运行页与配置页分离。"
     },
-    "plugin_readme": "https://github.com/fandongfox/moviepilot-plugin-rousicrossseed"
+    "plugin_readme": "https://github.com/fandongfox/moviepilot-plugin-rousi"
   }
 }
