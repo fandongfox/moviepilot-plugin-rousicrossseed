@@ -43,10 +43,10 @@ except Exception:  # 老解释器/受限环境忽略
     pass
 
 ROUSI_BASE = "https://rousi.pro"
-# PeerGo（Rousi Pro）发布种子不强制给 info.source 盖章；保留归一化只是给「别站来源、同内容」的
-# 种子多一次命中机会（见 _torrent_info_hash_variants）。若站方给出 source_info_hash 反查，
-# 这一层会自动退居补查。
-ROUSI_SOURCE_TAG = f"[{ROUSI_BASE}] Rousi Pro"
+# 站方 PeerGo 发布种子实际用 info.source = "ROUSI" 盖章（2027-01-01 实测 id=10501/8542 的 .torrent）；
+# 别站同内容种子只是 source 章不同，归一化成这个值后才能重算出站点 info_hash 命中补查
+# （见 _torrent_info_hash_variants）。若站方日后给出 source_info_hash 反查，这一层会自动退居补查。
+ROUSI_SOURCE_TAG = "ROUSI"
 MANDATORY_TAG = "Rousi Pro辅种"   # 加进客户端的种子一律带这个标签，方便筛选/清理
 ROUSI_MATCH_BATCH = 100
 # ── Rousi Pro / PeerGo 开放 API（契约见站方仓库 docs/integrations/API_V1.md）──
@@ -436,7 +436,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.1"
+    plugin_version = "1.0.2"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"

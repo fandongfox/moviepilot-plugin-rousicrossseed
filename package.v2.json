@@ -3,7 +3,7 @@
     "name": "Rousi Pro 辅种",
     "description": "Rousi Pro 专属辅种插件。扫描 MoviePilot 已配置下载器里其它站已完成的种子，按 info_hash 通过站方开放 API 反查并补回 Rousi Pro 种子，一起做种、不重复下载。",
     "labels": "做种,辅种,Rousi Pro",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "icon": "https://rousi.pro/favicon.ico",
     "author": "fandongfox",
     "level": 1,
