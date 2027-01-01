@@ -436,7 +436,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.2"
+    plugin_version = "1.0.3"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
@@ -774,6 +774,7 @@ class RousiCrossSeed(_PluginBase):
         return by_hash, ""
 
     SOURCE_VARIANT_LIMIT = 400   # 一轮最多为多少个未命中的种子导出 .torrent 做归一化补查
+    FRESH_WINDOW_DAYS = 14       # 最近 N 天新加的种子优先做归一化补查，不必等游标慢慢轮到
 
 
     def _match_content(self, keys: List[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -833,6 +834,21 @@ class RousiCrossSeed(_PluginBase):
             files.append((path, int(item.get("size") or 0)))
         return _content_key(files)
 
+    @staticmethod
+    def _added_ts(value: Any) -> float:
+        """把下载器返回的 added_on 统一成 Unix 秒；兼容 qB 的秒级时间戳与 TR 的 ISO 字符串。"""
+        if value is None or value == "":
+            return 0.0
+        if isinstance(value, (int, float)):
+            return float(value)
+        try:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+        except Exception:
+            try:
+                return float(value)
+            except Exception:
+                return 0.0
+
     def _match_with_source_variants(self, client: "_Client", torrents: List[Dict[str, Any]],
                                     hashes: List[str],
                                     by_hash: Dict[str, List[Dict[str, Any]]]) -> Dict[str, List[Dict[str, Any]]]:
@@ -850,13 +866,24 @@ class RousiCrossSeed(_PluginBase):
         retry = self._retry_hashes(client.name)
         first = [h for h in missing if h in retry]
         missing = [h for h in missing if h not in retry]
-        # 分轮导出，避免下载器里超过 400 条时始终只处理开头的任务。
+        quota = max(0, self.SOURCE_VARIANT_LIMIT - len(first))
+        # 最近 FRESH_WINDOW_DAYS 天新加的种子优先补查：用户刚从别站下的种，
+        # 不该在几千颗的库里等游标轮好几轮才轮到（2027-01-01 实例：2663 颗 / 每轮 400，
+        # 刚下的织梦《舌尖3》排在轮转队列外，导致 added 一直为 0）。
+        added = {str(t.get("hash") or "").lower(): self._added_ts(t.get("added_on")) for t in torrents}
+        cutoff = time.time() - self.FRESH_WINDOW_DAYS * 86400
+        fresh = sorted((h for h in missing if added.get(h, 0) >= cutoff),
+                       key=lambda h: added.get(h, 0), reverse=True)
+        fresh = fresh[:quota]
+        fresh_set = set(fresh)
+        stale = [h for h in missing if h not in fresh_set]
+        # 剩余名额仍按游标轮转，避免老库里始终只处理开头那批。
         cursor_key = f"variant_cursor_{client.name}"
-        start = int(self.get_data(cursor_key) or 0) % max(1, len(missing))
-        missing = (missing[start:] + missing[:start])[:self.SOURCE_VARIANT_LIMIT - len(first)]
-        self.save_data(cursor_key, start + len(missing))
+        start = int(self.get_data(cursor_key) or 0) % max(1, len(stale))
+        picked = (stale[start:] + stale[:start])[:quota - len(fresh)]
+        self.save_data(cursor_key, start + len(picked))
         alias: Dict[str, str] = {}
-        for info_hash in first + missing:
+        for info_hash in first + fresh + picked:
             if self._event.is_set():
                 return by_hash
             data = client.export(info_hash)
@@ -2732,13 +2759,18 @@ class _MPClient(_Client):
                         continue
                     tags = getattr(torrent, "tags", "") or getattr(torrent, "labels", "") or getattr(torrent, "tag", "") or ""
                 state = torrent.get("state", "") if isinstance(torrent, dict) else getattr(torrent, "status", "")
+                if isinstance(torrent, dict):
+                    added_on = torrent.get("added_on") or 0
+                else:
+                    added_on = getattr(torrent, "date_added", None) or getattr(torrent, "added_date", None) or 0
                 if not hash_str:
                     continue
                 if isinstance(tags, (list, tuple)):
                     tags = ",".join(str(t) for t in tags)
                 out.append({"hash": str(hash_str).lower(), "name": name,
                             "save_path": save_path, "category": category, "size": size,
-                            "tags": str(tags or ""), "state": str(state or "")})
+                            "tags": str(tags or ""), "state": str(state or ""),
+                            "added_on": added_on})
         except Exception as err:
             logger.error(f"MP 下载器 {self.name} 读取失败：{err}")
         return out
