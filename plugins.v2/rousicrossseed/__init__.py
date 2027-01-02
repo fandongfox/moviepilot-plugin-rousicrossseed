@@ -60,7 +60,11 @@ ROUSI_STATS_API = "/api/v1/profile"                    # 获取当前用户信�
 ROUSI_TORRENT_DETAIL_API = "/api/v1/torrents/{id}"     # 详情，含 info_hash / download_url
 ROUSI_KEY_PAGE = "https://rousi.pro/"                  # 账户设置 → API Key
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
-REQUEST_TIMEOUT = 20
+# 单次请求超时从 20s 降到 12s：家用 NAS 走隧道/代理出口抖动时，卡住的请求早失败早进入
+# 短退避重试，比干等 20s 更快命中正常出口；配合 3 次重试，单批最坏耗时反而比旧版短。
+REQUEST_TIMEOUT = 12
+# 网络抖动/429 时最多额外重试 3 次（共 4 次请求），每次都过限流器不超站方配额。
+CURL_RETRIES = 3
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36"
 
 
@@ -137,7 +141,7 @@ _DOWNLOAD_LIMITER = _RateLimiter(20, 60.0)
 
 
 def _curl_cmd(method: str, url: str, headers=None, params=None, json_body=None, data=None,
-              timeout: int = 20, proxy: str = "") -> Tuple[List[str], str]:
+              timeout: int = REQUEST_TIMEOUT, proxy: str = "") -> Tuple[List[str], str]:
     """拼出 curl 命令（返回 cmd 和最终 URL），不发请求；并发版和单发版共用。"""
     # -L：站点常把下载地址 302 到另一台机器（M-Team 的签名地址就跳一次），requests 默认跟随，
     # curl 不加就得自己处理，漏了会拿到 0 字节。
@@ -164,7 +168,7 @@ def _curl_cmd(method: str, url: str, headers=None, params=None, json_body=None, 
 
 
 def _curl(method: str, url: str, headers=None, params=None, json_body=None, data=None,
-          timeout: int = 20, proxy: str = "") -> _HttpResult:
+          timeout: int = REQUEST_TIMEOUT, proxy: str = "") -> _HttpResult:
     """用系统 curl 发请求。
 
     为什么不用 requests：部分 NAS/容器镜像里的 python+OpenSSL 组合会被 Cloudflare 拦（握手超时），
@@ -181,7 +185,7 @@ def _curl(method: str, url: str, headers=None, params=None, json_body=None, data
     # 站方限额内。
     _NET_ERR_KEYS = ("timed out", "empty reply", "connection reset",
                      "connection refused", "unexpectedly closed", "prematurely")
-    for attempt in range(2):
+    for attempt in range(CURL_RETRIES):
         is_429 = result.status_code == 429
         low = result.text.lower()
         is_net = result.status_code == 0 and any(k in low for k in _NET_ERR_KEYS)
@@ -189,7 +193,7 @@ def _curl(method: str, url: str, headers=None, params=None, json_body=None, data
             break
         delay = (2 * (attempt + 1)) if is_429 else (0.5 * (attempt + 1))
         tag = "限流（429）" if is_429 else ("空回复（curl 52）" if "empty reply" in low else "超时（curl 28）")
-        logger.warn(f"Rousi Pro {tag}，{delay}s 后重试（{attempt + 1}/2）")
+        logger.warn(f"Rousi Pro {tag}，{delay}s 后重试（{attempt + 1}/{CURL_RETRIES}）")
         if delay:
             time.sleep(delay)
         _ROUSI_LIMITER.acquire()
@@ -464,7 +468,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.10"
+    plugin_version = "1.1.0"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
