@@ -48,7 +48,10 @@ ROUSI_BASE = "https://rousi.pro"
 # （见 _torrent_info_hash_variants）。若站方日后给出 source_info_hash 反查，这一层会自动退居补查。
 ROUSI_SOURCE_TAG = "ROUSI"
 MANDATORY_TAG = "Rousi Pro辅种"   # 加进客户端的种子一律带这个标签，方便筛选/清理
-ROUSI_MATCH_BATCH = 100
+# 每批哈希数：站方「一次最多 100 个」是上限而非要求。部分家用 NAS 链路对 ~4KB 的
+# 长 GET URL 会超时（curl 28，而短请求正常），拆到 20 个/批把 URL 压到 <1KB 稳定连通；
+# 911 颗约 46 批，仍在 55 次/分限速与站方 60 批/分上限内。
+ROUSI_MATCH_BATCH = 20
 # ── Rousi Pro / PeerGo 开放 API（契约见站方仓库 docs/integrations/API_V1.md）──
 # 鉴权：Authorization: Bearer pgk_...（兼容 api-token 请求头）
 # 取种：详情 GET /api/v1/torrents/{id} 带短时 download_url；另有站方兼容取种路由待上线
@@ -450,7 +453,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.7"
+    plugin_version = "1.0.8"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
