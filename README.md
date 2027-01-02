@@ -34,7 +34,7 @@
 
 ### 方式一：插件市场（推荐）
 
-MoviePilot → 设置 → 插件市场 → **添加仓库**，填入本仓库地址：
+MoviePilot → 设置 → 插件市场 → **添加仓库**，填入本仓库地址，同步一下：
 
 ```
 https://github.com/fandongfox/moviepilot-plugin-rousi
