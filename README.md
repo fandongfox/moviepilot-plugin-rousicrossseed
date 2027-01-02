@@ -40,7 +40,17 @@ MoviePilot → 设置 → 插件市场 → **添加仓库**，填入本仓库地
 https://github.com/fandongfox/moviepilot-plugin-rousi
 ```
 
-刷新后找到「Rousi Pro 辅种」，安装并启用。
+![在插件市场添加本仓库地址](screenshots/plugin-repo.png)
+
+刷新后找到「Rousi Pro 辅种」，安装并启用：
+
+![插件市场里的 Rousi Pro 辅种卡片](screenshots/plugin-card.png)
+
+## 界面预览
+
+深色信号台风格，运行页与配置页分开：本轮补种、跳过/已有、失败/待重试一眼可读，另有辅种链路、连通性巡检与本轮明细时间线。
+
+![Rousi Pro 辅种运行页](screenshots/plugin-dashboard.png)
 
 ### 方式二：一键脚本
 
