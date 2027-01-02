@@ -3,12 +3,15 @@
     "name": "Rousi Pro 辅种",
     "description": "Rousi Pro 专属辅种插件。扫描 MoviePilot 已配置下载器里其它站已完成的种子，按 info_hash 通过站方开放 API 反查并补回 Rousi Pro 种子，一起做种、不重复下载。",
     "labels": "做种,辅种,Rousi Pro",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "icon": "https://rousi.pro/favicon.ico",
     "author": "fandongfox",
     "level": 1,
     "v2": true,
     "history": {
+      "v1.0.4": "修复 MP 开启自动分类管理时，手动指定路径（auto_tmm=False）的种子在扫描阶段被整台跳过、导致本轮扫不到任何种子的问题。扫描阶段不再跳过手动路径种子，改为在加种阶段按原种的 auto_tmm 决定是否沿用分类：手动路径种子只按原保存目录落盘，不传 category，避免保存目录被改动；自动管理种子行为不变。",
+      "v1.0.3": "新加种子优先做归一化补查，避免大库轮转漏掉刚下的种。",
+      "v1.0.2": "校正站方真实 source=ROUSI，修复同内容跨站种子归一化补查。",
       "v1.0.1": "PeerGo 兼容补丁。支持 qB 导出及只读种子目录，按原种的 source 变体补查，校验命中哈希后回填并打标签。",
       "v1.0.0": "Rousi Pro 专属辅种插件正式版。按 info_hash 直连站方开放 API 反查当前种子并回填下载器；鉴权走 Authorization: Bearer pgk_...，连通检测走 GET /api/v1/profile，取种走详情短时 download_url。配置极简：自动识别 MP 站点管理里的 Rousi Pro 站或使用手填 API Key，下载器从 MP 已配置实例多选。界面为专属深色信号台风格：品牌头图 + 指标轨 + 辅种链路图 + 连通性巡检 + 本轮明细时间线；运行页与配置页分离。"
     },

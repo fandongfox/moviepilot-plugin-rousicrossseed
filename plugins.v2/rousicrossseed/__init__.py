@@ -436,7 +436,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.3"
+    plugin_version = "1.0.4"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
@@ -2745,9 +2745,11 @@ class _MPClient(_Client):
                     size = torrent.get("size") or torrent.get("total_size") or 0
                     if size < (torrent.get("total_size") or 0):
                         continue  # 已完成选集不代表整个种子完整
-                    if torrent.get("auto_tmm") is False and getattr(self._instance, "_category", False):
-                        logger.warn(f"{self.name} 启用了自动管理，跳过手动指定路径的任务，以防更改保存目录")
-                        continue
+                    # 手动指定路径（auto_tmm=False）的种子不再于扫描阶段跳过：
+                    # 早期为防 MP 自动分类改目录而一刀切跳过，结果 MP 开了自动分类管理时
+                    # 会把整台下载器的手动路径种子全过滤掉、本轮扫不到任何种子。
+                    # 改为在 add() 阶段按 auto_tmm 决定是否传 category，手动路径只靠
+                    # download_dir=原保存目录落盘（见 _MPClient.add）。
                     tags = torrent.get("tags") or torrent.get("tag") or ""
                 else:
                     hash_str = getattr(torrent, "hash", None) or getattr(torrent, "hash_string", None) or getattr(torrent, "hashString", "") or ""
@@ -2767,10 +2769,11 @@ class _MPClient(_Client):
                     continue
                 if isinstance(tags, (list, tuple)):
                     tags = ",".join(str(t) for t in tags)
+                auto_tmm = bool(torrent.get("auto_tmm")) if isinstance(torrent, dict) else False
                 out.append({"hash": str(hash_str).lower(), "name": name,
                             "save_path": save_path, "category": category, "size": size,
                             "tags": str(tags or ""), "state": str(state or ""),
-                            "added_on": added_on})
+                            "added_on": added_on, "auto_tmm": auto_tmm})
         except Exception as err:
             logger.error(f"MP 下载器 {self.name} 读取失败：{err}")
         return out
@@ -2798,6 +2801,11 @@ class _MPClient(_Client):
 
         之前只传了 content/download_dir —— 于是「跳过校验」形同虚设（每次都要重校验），
         标签也全丢（补进来的种子在 qB 里是「无标签」）。
+
+        category 只在原种开着自动种子管理（auto_tmm=True）时沿用（issue #23）：
+        自动管理下目录由分类决定，必须沿用原分类否则新种落到别的目录、校验全失败；
+        手动指定路径（auto_tmm=False）的种子只靠 download_dir=原保存目录落盘，
+        不传 category，避免 MP/qB 开着自动分类时把新种挪到分类目录、改动保存目录。
         """
         kwargs: Dict[str, Any] = {"content": torrent, "download_dir": save_path}
         if hasattr(self._instance, "trc"):
@@ -2806,7 +2814,7 @@ class _MPClient(_Client):
             kwargs["is_skip_checking"] = bool(skip_check)
             if label:
                 kwargs["tag"] = label
-            if category:
+            if category and auto_tmm:
                 kwargs["category"] = category
         try:
             res = self._add(**kwargs)
