@@ -178,13 +178,15 @@ def _curl(method: str, url: str, headers=None, params=None, json_body=None, data
                          data=data, timeout=timeout, proxy=proxy)
     _ROUSI_LIMITER.acquire()
     result = _run_curl(cmd)
-    # 429 限流与 curl 网络类失败（28 超时 / 52 空回复 / 连接重置等）都不是致命错误，
-    # 短退避重试，别让整轮辅种因为瞬时限流或代理出口抖动全军覆没。部分家用 NAS 走
-    # 隧道/代理出口延迟抖动极大（同一请求 0.9s~20s 不等，或前置直接空回复 curl 52），
+    # 429 限流与 curl 网络类失败（28 超时 / 52 空回复 / 35 TLS 握手失败 / 连接重置等）
+    # 都不是致命错误，短退避重试，别让整轮辅种因为瞬时限流或代理出口抖动全军覆没。
+    # 部分家用 NAS / Windows 走隧道、代理或 schannel TLS 后端时抖动极大（同一请求
+    # 0.9s~20s 不等，前置空回复 curl 52，或 schannel 握手失败 curl 35），
     # 单次失败就放弃会丢掉整批哈希，重试命中率极高；重试同样过限流器，保证总频率仍在
     # 站方限额内。
     _NET_ERR_KEYS = ("timed out", "empty reply", "connection reset",
-                     "connection refused", "unexpectedly closed", "prematurely")
+                     "connection refused", "unexpectedly closed", "prematurely",
+                     "handshake", "schannel", "ssl/tls", "ssl connection")
     for attempt in range(CURL_RETRIES):
         is_429 = result.status_code == 429
         low = result.text.lower()
@@ -192,7 +194,10 @@ def _curl(method: str, url: str, headers=None, params=None, json_body=None, data
         if not (is_429 or is_net):
             break
         delay = (2 * (attempt + 1)) if is_429 else (0.5 * (attempt + 1))
-        tag = "限流（429）" if is_429 else ("空回复（curl 52）" if "empty reply" in low else "超时（curl 28）")
+        is_tls = any(k in low for k in ("handshake", "schannel", "ssl/tls", "ssl connection"))
+        tag = ("限流（429）" if is_429 else
+               ("TLS 握手失败（curl 35）" if is_tls else
+                ("空回复（curl 52）" if "empty reply" in low else "超时（curl 28）")))
         logger.warn(f"Rousi Pro {tag}，{delay}s 后重试（{attempt + 1}/{CURL_RETRIES}）")
         if delay:
             time.sleep(delay)
@@ -468,7 +473,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
