@@ -138,7 +138,9 @@ def _curl_cmd(method: str, url: str, headers=None, params=None, json_body=None, 
     """拼出 curl 命令（返回 cmd 和最终 URL），不发请求；并发版和单发版共用。"""
     # -L：站点常把下载地址 302 到另一台机器（M-Team 的签名地址就跳一次），requests 默认跟随，
     # curl 不加就得自己处理，漏了会拿到 0 字节。
-    cmd = ["curl", "-sS", "-L", "--max-time", str(timeout), "-X", method]
+    # --http1.1：rousi.pro 前置的 HTTP/2 偶发 "stream 1 was not closed cleanly"（curl 18，
+    # 返回 HTTP 0 导致整批哈希反查被跳过）；强制 HTTP/1.1 绕开，批量与限速均不变。
+    cmd = ["curl", "-sS", "-L", "--http1.1", "--max-time", str(timeout), "-X", method]
     if proxy:
         # socks5h 让 DNS 也在代理侧解析（被墙站的域名在本地解析不到时靠它）
         cmd += ["--proxy", proxy]
@@ -445,7 +447,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.5"
+    plugin_version = "1.0.6"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
