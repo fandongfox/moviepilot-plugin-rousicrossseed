@@ -174,13 +174,20 @@ def _curl(method: str, url: str, headers=None, params=None, json_body=None, data
                          data=data, timeout=timeout, proxy=proxy)
     _ROUSI_LIMITER.acquire()
     result = _run_curl(cmd)
-    # 429 不是致命错误：短退避重试两次，别让整轮辅种因为瞬时限流全军覆没。
+    # 429 限流与 curl 28 超时都不是致命错误，短退避重试，别让整轮辅种因为瞬时限流或
+    # 网络抖动全军覆没。部分家用 NAS 走隧道/代理出口延迟抖动极大（同一请求 0.9s~20s
+    # 不等），单次 20s 超时就放弃会丢掉整批哈希，超时重试命中率极高；重试同样过限流器，
+    # 保证总频率仍在站方限额内。
     for attempt in range(2):
-        if result.status_code != 429:
+        is_429 = result.status_code == 429
+        is_timeout = result.status_code == 0 and "timed out" in result.text.lower()
+        if not (is_429 or is_timeout):
             break
-        delay = 2 * (attempt + 1)
-        logger.warn(f"Rousi Pro 限流（429），{delay}s 后重试（{attempt + 1}/2）")
-        time.sleep(delay)
+        delay = (2 * (attempt + 1)) if is_429 else (0.5 * (attempt + 1))
+        tag = "限流（429）" if is_429 else "超时（curl 28）"
+        logger.warn(f"Rousi Pro {tag}，{delay}s 后重试（{attempt + 1}/2）")
+        if delay:
+            time.sleep(delay)
         _ROUSI_LIMITER.acquire()
         result = _run_curl(cmd)
     return result
@@ -453,7 +460,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.8"
+    plugin_version = "1.0.9"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
