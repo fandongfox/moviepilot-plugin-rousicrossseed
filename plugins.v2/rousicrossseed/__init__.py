@@ -140,6 +140,29 @@ _ROUSI_LIMITER = _RateLimiter(55, 60.0)
 _DOWNLOAD_LIMITER = _RateLimiter(20, 60.0)
 
 
+# MP 容器/宿主可能设了出网代理（如 MoviePilot 的 PROXY_HOST、标准 *_proxy 环境变量），
+# 但 curl 默认不认 PROXY_HOST，导致插件一直直连、在直连被 Cloudflare 掐的链路上反复 curl 28。
+# 这里只把代理用于 rousi.pro 的 curl 请求，不影响下载器与其它站点，也绝不写入配置或日志凭据。
+_PROXY_ENV_KEYS = ("PROXY_HOST", "https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "ALL_PROXY", "all_proxy")
+
+
+def _resolve_proxy(configured: str = "") -> str:
+    """推导本轮生效代理：手填优先（填 direct 强制直连），否则继承 MP 的环境变量；都没有则直连。"""
+    val = (configured or "").strip()
+    if not val:
+        for key in _PROXY_ENV_KEYS:
+            ev = (os.environ.get(key) or "").strip()
+            if ev:
+                val = ev
+                break
+    if not val or val.lower() in ("direct", "none", "off", "false"):
+        return ""
+    # curl --proxy 需要带 scheme；裸 host:port 补 http://
+    if "://" not in val:
+        val = "http://" + val
+    return val
+
+
 def _curl_cmd(method: str, url: str, headers=None, params=None, json_body=None, data=None,
               timeout: int = REQUEST_TIMEOUT, proxy: str = "") -> Tuple[List[str], str]:
     """拼出 curl 命令（返回 cmd 和最终 URL），不发请求；并发版和单发版共用。"""
@@ -473,7 +496,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.1.2"
+    plugin_version = "1.1.3"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
@@ -486,6 +509,8 @@ class RousiCrossSeed(_PluginBase):
     _notify = True
     _cron = "0 0 * * *"   # 默认每日 00:00 跑一次
     _api_key = ""            # Rousi Pro / PeerGo 个人 API Key（pgk_...），只放在 Authorization: Bearer 请求头里
+    _proxy = ""              # 手填 HTTP 代理（留空=自动继承 MP 容器 PROXY_HOST；填 direct=强制直连）
+    _effective_proxy = ""    # 本轮实际生效的代理（手填或环境变量推导，仅用于 rousi.pro 请求）
     _mp_site_id = ""         # MP 站点管理里 Rousi Pro 站的 id（只存 id，apikey 每次初始化现读）
     _key_alerted = False     # 本次加载已经提醒过「Key 不能用」，不每个请求都发一条
     _skip_check = False
@@ -520,6 +545,11 @@ class RousiCrossSeed(_PluginBase):
             self._cron = str(config.get("cron") or "0 0 * * *").strip()
             self._manual_key = str(config.get("api_key") or "").strip()
             self._api_key = self._manual_key
+            self._proxy = str(config.get("proxy") or "").strip()
+            self._effective_proxy = _resolve_proxy(self._proxy)
+            # 脱敏：代理 URL 可能带 user:pass@，只显示 host:port
+            _safe_proxy = re.sub(r"://[^/@]*@", "://***@", self._effective_proxy)
+            logger.info(f"Rousi Pro 出网方式：{'代理 ' + _safe_proxy if self._effective_proxy else '直连'}")
             # 统一 str：老配置里可能存的是 int（早期下拉 value 是 int）。
             self._mp_site_id = str(config.get("mp_site_id") or "").strip()
             # 专用插件：自动识别 MP 站点管理里的 Rousi Pro 站，用户不必在插件里再选一次。
@@ -605,6 +635,7 @@ class RousiCrossSeed(_PluginBase):
             "notify": self._notify,
             "cron": self._cron,
             "api_key": self._manual_key,
+            "proxy": self._proxy,
             "mp_site_id": self._mp_site_id,
             "skip_check": self._skip_check,
             "max_per_hour": self._max_per_hour,
@@ -719,6 +750,7 @@ class RousiCrossSeed(_PluginBase):
         headers["Authorization"] = f"Bearer {self._api_key}"
         headers.setdefault("Accept", "application/json")
         try:
+            kwargs.setdefault("proxy", getattr(self, "_effective_proxy", ""))
             rsp = _curl(method, f"{ROUSI_BASE}{path}", headers=headers, timeout=REQUEST_TIMEOUT, **kwargs)
         except Exception as err:
             logger.error(f"Rousi Pro 请求失败 {path}：{err}")
@@ -971,7 +1003,7 @@ class RousiCrossSeed(_PluginBase):
         try:
             # 能力 URL 本身就是凭据：不带 Authorization，免得 Key 跟着短链出现在别处日志里
             _DOWNLOAD_LIMITER.acquire()
-            got = _curl("GET", url, timeout=REQUEST_TIMEOUT)
+            got = _curl("GET", url, timeout=REQUEST_TIMEOUT, proxy=getattr(self, "_effective_proxy", ""))
         except Exception as err:
             logger.error(f"Rousi Pro 取种子失败（{torrent_id}）：{err}")
             return b""
@@ -2634,8 +2666,16 @@ class RousiCrossSeed(_PluginBase):
                             model="api_key", label="API Key（手填兜底）", type="password",
                             hint="站点管理没填时才用这里；到站方账户设置 → API Key 创建 Key")}]},
                 ]},
+                {"component": "VRow", "content": [
+                    {"component": "VCol", "props": {"cols": 12}, "content": [
+                        {"component": "VTextField", "props": self._fprops(
+                            model="proxy", label="HTTP 代理（可选，仅用于连接 Rousi Pro）",
+                            persistent_hint=True,
+                            hint="留空=自动继承 MP 容器的 PROXY_HOST 出网代理；填 http://IP:端口 手动指定；填 direct 强制直连",
+                            placeholder="留空自动 / http://192.168.1.1:7890 / direct")}]},
+                ]},
                 {"component": "div", "props": {"class": "rcs-fnote"},
-                 "text": "Key 形式为 pgk_…，放在 Authorization: Bearer 请求头里；scope 需要 profile:read、torrent:read、torrent:download。"},
+                 "text": "Key 形式为 pgk_…，放在 Authorization: Bearer 请求头里；scope 需要 profile:read、torrent:read、torrent:download。直连到 rousi.pro 频繁超时时填代理即可，不影响下载器与其它站点。"},
             ],
         )
 
@@ -2723,7 +2763,7 @@ class RousiCrossSeed(_PluginBase):
         ], {
             "enabled": False, "crossseed_enabled": True, "onlyonce": False,
             "notify": True, "cron": "0 0 * * *",
-            "api_key": "", "mp_site_id": default_site,
+            "api_key": "", "proxy": "", "mp_site_id": default_site,
             "skip_check": False, "max_per_hour": 0,
             "add_label": "", "extra_tags": "", "inherit_tags": True,
             "mp_target_clients": [],
