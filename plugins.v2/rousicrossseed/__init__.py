@@ -190,7 +190,16 @@ def _run_curl(cmd: List[str]) -> _HttpResult:
             status = int(tail.strip() or 0)
         except ValueError:
             status = 0
-    return _HttpResult(status, body, body.decode("utf-8", "replace"))
+    text = body.decode("utf-8", "replace")
+    # status=0 表示 curl 没拿到 HTTP 响应（连不上 / 超时 / TLS / 被重置），具体原因在 stderr。
+    # 把它带进 text 并打一条带 URL 长度的日志，便于定位是否为长 URL 被前置代理/CDN 掐断。
+    if status == 0:
+        err = (proc.stderr or b"").decode("utf-8", "replace").strip()
+        url_len = len(cmd[-1]) if cmd else 0
+        detail = err or "curl 未返回 HTTP 状态码"
+        text = f"{detail}（URL 长度 {url_len}）"
+        logger.warn(f"Rousi Pro 请求网络失败：{text[:240]}")
+    return _HttpResult(status, body, text)
 
 
 
@@ -436,7 +445,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.0.4"
+    plugin_version = "1.0.5"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
