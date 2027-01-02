@@ -473,7 +473,7 @@ class RousiCrossSeed(_PluginBase):
     plugin_name = "Rousi Pro 辅种"
     plugin_desc = "把下载器里其它站已完成、而 Rousi Pro 上也有的种子，按 info_hash 反查后自动拉 Rousi Pro 种子补进来一起做种。"
     plugin_icon = "https://rousi.pro/favicon.ico"
-    plugin_version = "1.1.1"
+    plugin_version = "1.1.2"
     plugin_author = "fandongfox"
     author_url = "https://github.com/fandongfox/moviepilot-plugin-rousi"
     plugin_config_prefix = "rousicrossseed_"
@@ -1649,8 +1649,12 @@ class RousiCrossSeed(_PluginBase):
         clients = self._clients()
         wants = self._target_wants()
         target_names, problems, _ = self._resolve_targets(clients) if (wants and clients) else ([], [], [])
-        target_set = {c.name for c in target_names}
-        for client in clients:
+        # 指定了辅种目标时只连接/检测勾选的那几台：未勾选的实例可能停用或连不上
+        # （如 192.168.199.75:8080 拒绝连接），去碰它只会刷「获取种子列表出错」，
+        # 对辅种毫无用处。只有自动模式（wants 为空）才检测全部下载器。
+        check = target_names if wants else clients
+        target_set = {c.name for c in target_names} if wants else set()
+        for client in check:
             mark = " ← 辅种目标" if client.name in target_set else ""
             torrents = client.list_completed()
             if torrents:
@@ -1658,7 +1662,7 @@ class RousiCrossSeed(_PluginBase):
             else:
                 # 能连上但列表为空，和连不上要分开说。
                 lines.append(f"⚠️ {client.name}：连接成功，但没有已完成种子（或读取失败）{mark}")
-        if not lines:
+        if not lines and not problems:
             lines.append("❌ 没有可用下载器：检查「下载器」每行格式与地址")
         for problem in problems:
             lines.append(f"❌ 辅种目标{problem}；可用：{', '.join(c.name for c in clients) or '（无）'}")
@@ -1798,13 +1802,17 @@ class RousiCrossSeed(_PluginBase):
         # 旧版本的待重试项不含可校验的来源哈希，随正常扫描重新匹配。
         if any(isinstance(item, dict) and item.get("data") for item in self.get_data("pending") or []):
             self._save_pending(self._pending())
-        # 扫描两件事分开：**加种**只落目标下载器；**去重用的 hash 视图**必须是全部下载器。
-        # tracker 不允许同一账号同一颗种子在多台同时做种，收窄扫描范围会把这条守卫弄丢
-        # （2026-11-19 复审指出：目标改到 tr 后，qB 里已有的 Rousi Pro种会被重复拉一遍）。
+        # 扫描范围：**指定了辅种目标**时只连接勾选的目标机，未勾选的下载器一概不碰
+        # —— 它们可能停用或连不上（如 192.168.199.75:8080 拒绝连接），去读只会刷
+        # 「获取种子列表出错」的 ERROR，且对辅种毫无价值。只有自动模式（未勾选，
+        # wants 为空）才扫全部下载器：此时「加种落谁」由 _preferred_clients 决定，
+        # 而去重用的 hash 视图必须覆盖全部机器，免得同一颗种子在多台重复拉。
+        wants = self._target_wants()
+        scan_clients = clients if wants else all_clients
         target_ids = {id(c) for c in clients}
         scanned = []
         all_hashes = set()
-        for client in all_clients:
+        for client in scan_clients:
             torrents = client.list_completed()
             if not torrents:
                 continue
